@@ -21,12 +21,8 @@ export function SiteHeader({ onOpenCart }: { onOpenCart?: () => void }) {
           <Link href="/#inventory">Inventory</Link>
           <Link href="/#builder">Pack builder</Link>
           <Link href="/#method">How files are built</Link>
-          <Link href="/admin">Seller desk</Link>
         </nav>
         <div className="flex items-center gap-2">
-          <Link href="/admin" className="btn btn-ghost header-desk-mobile" style={{ minHeight: 40, padding: "0 12px" }}>
-            Desk
-          </Link>
           {onOpenCart ? (
             <button className="btn btn-primary" type="button" onClick={onOpenCart}>
               Cart · {cart.lines.length}

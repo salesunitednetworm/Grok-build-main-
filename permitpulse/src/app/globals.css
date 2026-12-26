@@ -47,6 +47,12 @@ textarea {
   font: inherit;
 }
 
+input,
+select,
+textarea {
+  font-size: 16px !important;
+}
+
 a {
   color: inherit;
 }
@@ -122,6 +128,17 @@ a {
   background: #0a1624;
   color: var(--text);
   padding: 10px 12px;
+  font-size: 16px;
+}
+
+#inventory,
+#builder,
+#method {
+  scroll-margin-top: 84px;
+}
+
+.county-catalog-toggle {
+  display: none;
 }
 
 .field-compact {
@@ -181,16 +198,6 @@ a:focus-visible {
   max-width: 100%;
   border: 1px solid var(--line);
   border-radius: 14px;
-}
-
-.header-desk-mobile {
-  display: none;
-}
-
-@media (max-width: 767px) {
-  .header-desk-mobile {
-    display: inline-flex;
-  }
 }
 
 table.data {
@@ -267,6 +274,16 @@ table.data th {
   .sample-cards {
     display: grid;
     gap: 12px;
+  }
+}
+
+@media (max-width: 767px) {
+  .county-catalog:not(.is-expanded) > article:nth-of-type(n + 7) {
+    display: none;
+  }
+
+  .county-catalog-toggle {
+    display: inline-flex;
   }
 }
 

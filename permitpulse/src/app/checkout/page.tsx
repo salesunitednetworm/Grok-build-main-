@@ -12,35 +12,50 @@ import { canSellPhonePack, checkoutBatchOffer } from "@/lib/pricing";
 
 const emptyContact = { companyName: "", contactName: "", email: "", phone: "" };
 
+const BUYABLE_TRADES = TRADES.filter((item) =>
+  COUNTIES.some((county) => county.trade === item.id && canSellPhonePack(county)),
+);
+
 export default function CheckoutPage() {
   const cart = useCart();
   const router = useRouter();
   const [contact, setContact] = useState(emptyContact);
   const [notes, setNotes] = useState("");
-  const [trade, setTrade] = useState<TradeId>("hvac");
+  const [trade, setTrade] = useState<TradeId>(BUYABLE_TRADES[0]?.id ?? "hvac");
   const [countyQuery, setCountyQuery] = useState("");
   const [countyChoice, setCountyChoice] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const cartTrade = cart.lines[0]?.trade;
 
   useEffect(() => {
     if (!cart.ready) return;
-    const cartTrade = cart.lines[0]?.trade;
-    if (cartTrade) setTrade(cartTrade);
-  }, [cart.ready, cart.lines]);
+    if (cartTrade && BUYABLE_TRADES.some((item) => item.id === cartTrade)) {
+      setTrade(cartTrade);
+    }
+  }, [cart.ready, cartTrade]);
+
+  const tradeCounties = useMemo(() => {
+    const selected = new Set(cart.lines.map((line) => line.countyId));
+    return COUNTIES.filter(
+      (county) =>
+        county.trade === trade &&
+        canSellPhonePack(county) &&
+        checkoutBatchOffer(county, cart.lockMode) &&
+        !selected.has(county.id),
+    ).sort((a, b) => (b.phones ?? 0) - (a.phones ?? 0) || a.county.localeCompare(b.county));
+  }, [cart.lines, cart.lockMode, trade]);
 
   const availableCounties = useMemo(() => {
     const query = countyQuery.trim().toLowerCase();
-    const selected = new Set(cart.lines.map((line) => line.countyId));
-    return COUNTIES.filter((county) => {
-      if (county.trade !== trade || !canSellPhonePack(county) || selected.has(county.id)) return false;
-      if (!query) return true;
-      return countyLabel(county).toLowerCase().includes(query) || county.county.toLowerCase().includes(query);
-    }).sort((a, b) => (b.phones ?? 0) - (a.phones ?? 0) || a.county.localeCompare(b.county));
-  }, [cart.lines, countyQuery, trade]);
+    if (!query) return tradeCounties;
+    return tradeCounties.filter(
+      (county) => countyLabel(county).toLowerCase().includes(query) || county.county.toLowerCase().includes(query),
+    );
+  }, [countyQuery, tradeCounties]);
 
   function changeTrade(next: TradeId) {
-    if (cart.lines.length > 0 && cart.lines[0]?.trade !== next) cart.clear();
+    if (!BUYABLE_TRADES.some((item) => item.id === next)) return;
     setTrade(next);
     setCountyChoice("");
     setCountyQuery("");
@@ -64,6 +79,7 @@ export default function CheckoutPage() {
       return;
     }
     setCountyChoice("");
+    setCountyQuery("");
     setError("");
   }
 
@@ -101,6 +117,13 @@ export default function CheckoutPage() {
     router.push(`/confirmation/${payload.id}`);
   }
 
+  const emptyBatchLabel =
+    tradeCounties.length === 0
+      ? "All available batches are already selected"
+      : countyQuery.trim()
+        ? "No counties match that search"
+        : "Choose a county batch";
+
   return (
     <div>
       <SiteHeader />
@@ -117,11 +140,11 @@ export default function CheckoutPage() {
               Trade
               <select
                 className="field mt-1"
-                value={trade}
+                value={BUYABLE_TRADES.some((item) => item.id === trade) ? trade : BUYABLE_TRADES[0]?.id}
                 onChange={(event) => changeTrade(event.target.value as TradeId)}
                 aria-label="Trade"
               >
-                {TRADES.map((item) => (
+                {BUYABLE_TRADES.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.label}
                   </option>
@@ -135,13 +158,18 @@ export default function CheckoutPage() {
                   {cart.lines.map((line) => (
                     <li
                       key={line.countyId}
-                      className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[rgba(7,17,28,0.45)] px-3 py-2"
+                      className="flex w-full max-w-full items-center justify-between gap-2 rounded-2xl border border-[var(--line)] bg-[rgba(7,17,28,0.45)] px-3 py-2 sm:w-auto"
                     >
-                      <span>
-                        {line.countyLabel} · {formatNumber(line.leads)} phones · {formatMoney(line.totalCents)}
+                      <span className="min-w-0">
+                        <span className="block leading-5 sm:inline">{line.countyLabel}</span>
+                        <span className="mt-0.5 block leading-5 text-[var(--muted)] sm:mt-0 sm:inline sm:text-inherit">
+                          <span className="hidden sm:inline"> · </span>
+                          {formatNumber(line.leads)} phones · {formatMoney(line.totalCents)}
+                        </span>
                       </span>
                       <button
-                        className="text-[var(--amber)]"
+                        className="inline-flex shrink-0 items-center justify-center rounded-xl px-3 text-[var(--amber)]"
+                        style={{ minWidth: 44, minHeight: 36 }}
                         type="button"
                         onClick={() => cart.removeLine(line.countyId)}
                         aria-label={`Remove ${line.countyLabel}`}
@@ -171,11 +199,7 @@ export default function CheckoutPage() {
                   onChange={(event) => setCountyChoice(event.target.value)}
                   aria-label="County batch"
                 >
-                  <option value="">
-                    {availableCounties.length === 0
-                      ? `No ${tradeLabel(trade)} batches available`
-                      : "Choose a county batch"}
-                  </option>
+                  <option value="">{availableCounties.length === 0 ? emptyBatchLabel : "Choose a county batch"}</option>
                   {availableCounties.map((county) => {
                     const offer = checkoutBatchOffer(county, cart.lockMode);
                     if (!offer) return null;
@@ -195,6 +219,7 @@ export default function CheckoutPage() {
               Delivery notes
               <textarea
                 className="field mt-1 min-h-24"
+                placeholder="Delivery notes"
                 value={notes}
                 onChange={(event) => setNotes(event.target.value)}
               />

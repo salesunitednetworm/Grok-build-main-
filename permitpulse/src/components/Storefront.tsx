@@ -47,6 +47,7 @@ export function Storefront() {
   const [formError, setFormError] = useState("");
   const [formOk, setFormOk] = useState("");
   const [bundleCountyId, setBundleCountyId] = useState("hvac-nc-henderson");
+  const [showAllCounties, setShowAllCounties] = useState(false);
 
   const starterCounties = useMemo(
     () => COUNTIES.filter((county) => county.trade === trade && canSellStarter(county)),
@@ -69,6 +70,10 @@ export function Storefront() {
   }, []);
 
   const counties = useMemo(() => filterCounties({ trade, state, query }), [trade, state, query]);
+
+  useEffect(() => {
+    setShowAllCounties(false);
+  }, [trade, state, query]);
   const stateOptions = useMemo(
     () => STATES.filter((code) => COUNTIES.some((county) => county.trade === trade && county.state === code)),
     [trade],
@@ -130,7 +135,9 @@ export function Storefront() {
         <section className="shell grid gap-8 py-10 lg:grid-cols-[1.15fr_0.85fr] lg:py-16">
           <div>
             <p className="mb-4 text-xs font-bold uppercase tracking-[0.18em] text-[var(--emerald)]">
-              Aged permit inventory · HELP Technologies LLC
+              <span className="block sm:inline">Aged permit inventory</span>
+              <span className="hidden sm:inline"> · </span>
+              <span className="mt-1 block whitespace-nowrap sm:mt-0 sm:inline">HELP Technologies LLC</span>
             </p>
             <h1 className="serif max-w-3xl text-4xl leading-[1.05] tracking-tight md:text-6xl">
               Exclusive homeowner lists built from real county building permits.
@@ -281,7 +288,7 @@ export function Storefront() {
             </p>
           ) : null}
 
-          <div className="mt-6 grid gap-4">
+          <div className={`mt-6 grid gap-4 county-catalog${showAllCounties ? " is-expanded" : ""}`}>
             {counties.length === 0 ? (
               <div className="panel p-6 text-[var(--muted)]">No counties match that search in this trade file.</div>
             ) : (
@@ -301,6 +308,15 @@ export function Storefront() {
                 />
               ))
             )}
+            {counties.length > 6 ? (
+              <button
+                className="btn btn-ghost w-full county-catalog-toggle"
+                type="button"
+                onClick={() => setShowAllCounties((open) => !open)}
+              >
+                {showAllCounties ? "Show fewer counties" : counties.length > 12 ? "Show more counties" : "Show all counties"}
+              </button>
+            ) : null}
           </div>
         </section>
 
@@ -329,10 +345,10 @@ export function Storefront() {
               phone file from $1,500 to $5,000 and holds that territory for 90 days.
             </p>
             <div className="mt-5 flex flex-wrap items-end gap-3">
-              <label className="text-sm">
+              <label className="w-full text-sm md:w-auto">
                 County file
                 <select
-                  className="field mt-1 w-56"
+                  className="field mt-1 w-full md:w-56"
                   value={starterCounties.some((county) => county.id === bundleCountyId) ? bundleCountyId : ""}
                   onChange={(event) => setBundleCountyId(event.target.value)}
                 >
@@ -344,10 +360,10 @@ export function Storefront() {
                   ))}
                 </select>
               </label>
-              <label className="text-sm">
+              <label className="w-full text-sm sm:w-auto">
                 Custom bundle size
                 <input
-                  className="field mt-1 w-40"
+                  className="field mt-1 w-full sm:w-40"
                   type="number"
                   min={500}
                   value={bundleLeads}
@@ -651,7 +667,7 @@ function CountyCard({
         </div>
         <div className="text-sm text-[var(--muted)]">{tradeLabel(county.trade)}</div>
       </div>
-      <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat
           label={county.trade === "solar" ? "Homeowner records" : "Total permits"}
           value={county.permits == null ? "—" : formatNumber(county.permits)}
@@ -688,27 +704,29 @@ function CountyCard({
           </button>
         ) : null}
         {starter ? (
-          <label className="flex items-center gap-2 text-sm">
-            <span className="text-[var(--muted)]">Custom leads</span>
-            <input
-                  className="field field-compact"
-              type="number"
-              min={500}
-              max={phones}
-              value={customLeads}
-              onChange={(event) => setCustomLeads(Number(event.target.value))}
-              aria-label={`Custom lead count for ${countyLabel(county)}`}
-            />
-            <button
-              className="btn btn-ghost"
-              type="button"
-              onClick={() => {
-                const leads = Math.min(phones, Math.max(500, Math.floor(customLeads) || 500));
-                onBundle(leads);
-              }}
-            >
-              Add custom bundle
-            </button>
+          <label className="flex w-full flex-col gap-2 text-sm sm:w-auto sm:flex-row sm:items-center">
+            <span className="whitespace-nowrap text-[var(--muted)]">Custom leads</span>
+            <span className="flex items-center gap-2">
+              <input
+                className="field field-compact"
+                type="number"
+                min={500}
+                max={phones}
+                value={customLeads}
+                onChange={(event) => setCustomLeads(Number(event.target.value))}
+                aria-label={`Custom lead count for ${countyLabel(county)}`}
+              />
+              <button
+                className="btn btn-ghost whitespace-nowrap"
+                type="button"
+                onClick={() => {
+                  const leads = Math.min(phones, Math.max(500, Math.floor(customLeads) || 500));
+                  onBundle(leads);
+                }}
+              >
+                Add custom bundle
+              </button>
+            </span>
           </label>
         ) : null}
       </div>
@@ -757,6 +775,7 @@ export function ContactFields({
         <input
           className="field mt-1"
           autoComplete="organization"
+          placeholder="Company name"
           value={contact.companyName}
           onChange={(event) => setContact({ ...contact, companyName: event.target.value })}
           required
@@ -767,6 +786,7 @@ export function ContactFields({
         <input
           className="field mt-1"
           autoComplete="name"
+          placeholder="Contact name"
           value={contact.contactName}
           onChange={(event) => setContact({ ...contact, contactName: event.target.value })}
           required
@@ -778,6 +798,7 @@ export function ContactFields({
           className="field mt-1"
           type="email"
           autoComplete="email"
+          placeholder="Email"
           value={contact.email}
           onChange={(event) => setContact({ ...contact, email: event.target.value })}
           required
@@ -787,7 +808,9 @@ export function ContactFields({
         Phone
         <input
           className="field mt-1"
+          type="tel"
           autoComplete="tel"
+          placeholder="Phone"
           value={contact.phone}
           onChange={(event) => setContact({ ...contact, phone: event.target.value })}
           required
