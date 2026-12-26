@@ -1,5 +1,7 @@
+import { SOLAR_MARKET, SOLAR_SEEDS, solarSaleNote } from "./solar-counties";
+
 export type TradeId = "hvac" | "roofing" | "solar";
-export type StateCode = "SC" | "NC" | "FL" | "GA" | "TX";
+export type StateCode = "SC" | "NC" | "FL" | "GA" | "TX" | "CA" | "VA" | "IL" | "DC" | "NY" | "PA";
 export type Availability = "ready" | "expanding";
 
 export type TradeInfo = {
@@ -45,11 +47,33 @@ export const TRADES: TradeInfo[] = [
     shortLabel: "Solar",
     ageRule: "Existing residential solar and solar-plus-battery permits",
     description:
-      "Existing solar permit records only. These files are never mixed with HVAC change-out inventory.",
+      "Existing solar and solar-plus-battery permit records only. These files are never mixed with HVAC change-out inventory.",
   },
 ];
 
-export const STATES: StateCode[] = ["SC", "NC", "FL", "GA", "TX"];
+export const STATES: StateCode[] = ["NC", "SC", "FL", "TX", "CA", "VA", "IL", "DC", "NY", "PA", "GA"];
+
+export { SOLAR_MARKET };
+
+const CITY_PLACES = new Set([
+  "Alexandria",
+  "Charlottesville",
+  "Chesapeake",
+  "District of Columbia",
+  "Fredericksburg",
+  "Harrisonburg",
+  "Lynchburg",
+  "Manassas",
+  "Norfolk",
+  "Virginia Beach",
+  "Waynesboro",
+]);
+
+export function countyLabel(county: Pick<CountyInventory, "county" | "state">): string {
+  if (county.state === "DC" || county.county === "District of Columbia") return "District of Columbia";
+  if (CITY_PLACES.has(county.county)) return `${county.county}, ${county.state}`;
+  return `${county.county} County, ${county.state}`;
+}
 
 export const HVAC_MARKET = {
   name: "Pickens 30-Mile 10+ Year Residential HVAC",
@@ -231,104 +255,19 @@ const expandingMetros: Array<{ county: string; state: StateCode; note: string }>
   },
 ];
 
-const solarReady: Array<Omit<CountyInventory, "trade" | "availability" | "ringCounty">> = [
-  {
-    id: "solar-fl-duval",
-    county: "Duval",
-    state: "FL",
-    permits: 8382,
-    phones: 0,
-    note: "Existing solar permit file dated Dec 1, 2026. Public records in this file include 0 phones.",
-  },
-  {
-    id: "solar-fl-st-johns",
-    county: "St. Johns",
-    state: "FL",
-    permits: 3660,
-    phones: 0,
-    note: "Existing solar permit file dated Dec 1, 2026. Public records in this file include 0 phones.",
-  },
-  {
-    id: "solar-fl-clay",
-    county: "Clay",
-    state: "FL",
-    permits: 2411,
-    phones: 0,
-    note: "Existing solar permit file dated Dec 1, 2026. Public records in this file include 0 phones.",
-  },
-  {
-    id: "solar-nc-buncombe",
-    county: "Buncombe",
-    state: "NC",
-    permits: 1190,
-    phones: 55,
-    note: "Existing solar permit file dated Dec 1, 2026. 55 rows include a phone. This file is separate from Buncombe HVAC.",
-  },
-  {
-    id: "solar-nc-henderson",
-    county: "Henderson",
-    state: "NC",
-    permits: 150,
-    phones: 0,
-    note: "Existing solar permit file dated Dec 1, 2026. Public records in this file include 0 phones.",
-  },
-  {
-    id: "solar-sc-greenville",
-    county: "Greenville",
-    state: "SC",
-    permits: 144,
-    phones: 0,
-    note: "Existing solar permit file dated Dec 1, 2026. Mostly Greer / Greenville-side records. 0 phones.",
-  },
-  {
-    id: "solar-sc-spartanburg",
-    county: "Spartanburg",
-    state: "SC",
-    permits: 102,
-    phones: 0,
-    note: "Existing solar permit file dated Dec 1, 2026. Greer Spartanburg-side and City of Spartanburg records. 0 phones.",
-  },
-  {
-    id: "solar-nc-jackson",
-    county: "Jackson",
-    state: "NC",
-    permits: 29,
-    phones: 0,
-    note: "Existing solar permit file dated Dec 1, 2026. 0 phones.",
-  },
-  {
-    id: "solar-fl-nassau",
-    county: "Nassau",
-    state: "FL",
-    permits: 25,
-    phones: 0,
-    note: "Existing solar permit file dated Dec 1, 2026. 0 phones.",
-  },
-  {
-    id: "solar-nc-rutherford",
-    county: "Rutherford",
-    state: "NC",
-    permits: 4,
-    phones: 4,
-    note: "Existing solar permit file dated Dec 1, 2026. 4 rows include a phone.",
-  },
-  {
-    id: "solar-nc-macon",
-    county: "Macon",
-    state: "NC",
-    permits: 1,
-    phones: 1,
-    note: "Existing solar permit file dated Dec 1, 2026. 1 row includes a phone.",
-  },
-  {
-    id: "solar-nc-transylvania",
-    county: "Transylvania",
-    state: "NC",
-    permits: 1,
-    phones: 1,
-    note: "Existing solar permit file dated Dec 1, 2026. 1 row includes a phone.",
-  },
-];
+function solarCounty(seed: (typeof SOLAR_SEEDS)[number]): CountyInventory {
+  return {
+    id: `solar-${seed.state.toLowerCase()}-${seed.county.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+    county: seed.county,
+    state: seed.state,
+    trade: "solar",
+    permits: seed.phones,
+    phones: seed.phones,
+    availability: "ready",
+    ringCounty: false,
+    note: `Dec 13–15, 2026 solar and battery pull. ${seed.phones.toLocaleString("en-US")} homeowners, each with a phone on file and one person per phone. ${solarSaleNote(seed.phones)} Kept separate from HVAC and roofing.`,
+  };
+}
 
 function expandingCounty(
   trade: TradeId,
@@ -412,48 +351,38 @@ export const COUNTIES: CountyInventory[] = [
   ),
   ...expandingMetros.map((row) => expandingCounty("hvac", row.county, row.state, row.note, false)),
   ...roofingCounties,
-  ...solarReady.map((row) => ({
-    ...row,
-    trade: "solar" as const,
-    availability: "ready" as const,
-    ringCounty: ["Buncombe", "Henderson", "Jackson", "Macon", "Rutherford", "Transylvania", "Greenville", "Spartanburg"].includes(
-      row.county,
-    ),
-  })),
+  ...SOLAR_SEEDS.map(solarCounty),
   ...expandingMetros
-    .filter((row) => !solarReady.some((solar) => solar.county === row.county && solar.state === row.state))
+    .filter((row) => !SOLAR_SEEDS.some((solar) => solar.county === row.county && solar.state === row.state))
     .map((row) =>
       expandingCounty(
         "solar",
         row.county,
         row.state,
-        "Existing solar coverage for this metro is open for reservation.",
+        "Existing solar coverage for this metro is open for reservation. It is not in the Dec 13–15, 2026 phone pull.",
         false,
       ),
     ),
-  ...["Pickens", "Oconee", "Anderson", "Laurens", "Abbeville"].map((county) =>
-    expandingCounty(
-      "solar",
-      county,
-      "SC",
-      "Existing solar file for this county is open for reservation. The Dec 1, 2026 solar pull recorded 0 leads here.",
-      true,
+  ...[
+    ["St. Johns", "FL"],
+    ["Jackson", "NC"],
+    ["Transylvania", "NC"],
+    ["Oconee", "SC"],
+    ["Laurens", "SC"],
+    ["Abbeville", "SC"],
+    ["Haywood", "NC"],
+    ["Polk", "NC"],
+  ]
+    .filter(([county, state]) => !SOLAR_SEEDS.some((solar) => solar.county === county && solar.state === state))
+    .map(([county, state]) =>
+      expandingCounty(
+        "solar",
+        county,
+        state as StateCode,
+        "This county is not in the Dec 13–15, 2026 solar phone pull. Reserve it if you want coverage added.",
+        ["Oconee", "Laurens", "Abbeville", "Haywood", "Polk", "Jackson", "Transylvania"].includes(county),
+      ),
     ),
-  ),
-  expandingCounty(
-    "solar",
-    "Haywood",
-    "NC",
-    "Existing solar file for Haywood County is open for reservation.",
-    true,
-  ),
-  expandingCounty(
-    "solar",
-    "Polk",
-    "NC",
-    "Existing solar file for Polk County is open for reservation.",
-    true,
-  ),
 ];
 
 export function getCounty(id: string): CountyInventory | undefined {

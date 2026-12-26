@@ -1,4 +1,4 @@
-import type { CountyInventory } from "./inventory";
+import { countyLabel, type CountyInventory } from "./inventory";
 
 export const PER_LEAD_DOLLARS = 0.45;
 export const STARTER_MIN_LEADS = 500;
@@ -38,7 +38,7 @@ export function starterPackPrice(leads: number = STARTER_MIN_LEADS): number {
 
 export function canSellPhonePack(county: CountyInventory): boolean {
   return (
-    county.trade === "hvac" &&
+    (county.trade === "hvac" || county.trade === "solar") &&
     county.availability === "ready" &&
     (county.phones ?? 0) >= 50
   );
@@ -57,7 +57,7 @@ export function exclusiveOffer(county: CountyInventory): PricedOffer | null {
     unitPrice: totalDollars,
     totalDollars,
     totalCents: dollarsToCents(totalDollars),
-    label: `Exclusive county pack · ${county.county} County, ${county.state}`,
+    label: `Exclusive county pack · ${countyLabel(county)}`,
   };
 }
 
@@ -73,8 +73,8 @@ export function starterOffer(county: CountyInventory, leads: number = STARTER_MI
     totalCents: dollarsToCents(totalDollars),
     label:
       quantity === STARTER_MIN_LEADS
-        ? `Starter pack · ${quantity} verified phones · ${county.county}, ${county.state}`
-        : `Custom bundle · ${quantity} verified phones · ${county.county}, ${county.state}`,
+        ? `Starter pack · ${quantity} phones · ${countyLabel(county)}`
+        : `Custom bundle · ${quantity} phones · ${countyLabel(county)}`,
   };
 }
 
@@ -109,7 +109,7 @@ export function priceCartLine(county: CountyInventory, input: CartLineInput): Ca
       lockMode: "exclusive",
       requestedKind: input.kind,
       requestedLeads: input.leads,
-      countyLabel: `${county.county} County, ${county.state}`,
+      countyLabel: countyLabel(county),
       trade: county.trade,
       label: offer.label,
       totalCents: offer.totalCents,
@@ -125,7 +125,7 @@ export function priceCartLine(county: CountyInventory, input: CartLineInput): Ca
     lockMode: "standard",
     requestedKind: input.kind,
     requestedLeads: input.leads,
-    countyLabel: `${county.county} County, ${county.state}`,
+    countyLabel: countyLabel(county),
     trade: county.trade,
     label: offer.label,
     totalCents: offer.totalCents,

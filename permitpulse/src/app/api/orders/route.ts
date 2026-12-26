@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCounty, tradeLabel, type TradeId } from "@/lib/inventory";
+import { countyLabel, getCounty, tradeLabel, type TradeId } from "@/lib/inventory";
 import { priceCartLine, type CartLineInput, type LockMode } from "@/lib/pricing";
 import { sql } from "@/lib/db";
 import { cleanText, newId, newOrderNumber, parseContact } from "@/lib/validation";
@@ -52,7 +52,7 @@ export async function POST(request: Request) {
     const line = priceCartLine(county, input);
     if (!line) {
       return NextResponse.json(
-        { error: `${county.county} County cannot be sold as a phone pack yet. Reserve it instead.` },
+        { error: `${countyLabel(county)} cannot be sold as a phone pack yet. Reserve it instead.` },
         { status: 400 },
       );
     }

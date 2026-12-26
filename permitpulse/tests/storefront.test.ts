@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COUNTIES, HVAC_MARKET, filterCounties } from "../src/lib/inventory";
+import { COUNTIES, HVAC_MARKET, SOLAR_MARKET, countyLabel, filterCounties } from "../src/lib/inventory";
 import {
   canSellPhonePack,
   canSellStarter,
@@ -30,8 +30,48 @@ describe("verified HVAC inventory", () => {
     const solar = filterCounties({ trade: "solar", state: "ALL", query: "buncombe" });
     expect(hvac.every((county) => county.trade === "hvac")).toBe(true);
     expect(solar).toHaveLength(1);
-    expect(solar[0]?.permits).toBe(1190);
+    expect(solar[0]?.phones).toBe(719);
     expect(hvac.find((county) => county.county === "Buncombe")?.permits).toBe(14843);
+  });
+});
+
+describe("10-state solar inventory", () => {
+  it("keeps the verified solar phone total and trade split", () => {
+    const solar = COUNTIES.filter((county) => county.trade === "solar" && county.availability === "ready");
+    const phones = solar.reduce((sum, county) => sum + (county.phones ?? 0), 0);
+    expect(SOLAR_MARKET.phones).toBe(118821);
+    expect(SOLAR_MARKET.counties).toBe(99);
+    expect(solar).toHaveLength(99);
+    expect(phones).toBe(118821);
+    expect(new Set(solar.map((county) => county.state)).size).toBe(10);
+  });
+
+  it("opens starter batches only where the solar phone file has 500 phones", () => {
+    const wake = COUNTIES.find((county) => county.id === "solar-nc-wake");
+    const alamance = COUNTIES.find((county) => county.id === "solar-nc-alamance");
+    const henderson = COUNTIES.find((county) => county.id === "solar-nc-henderson");
+    const dc = COUNTIES.find((county) => county.id === "solar-dc-district-of-columbia");
+    expect(wake && canSellStarter(wake)).toBe(true);
+    expect(alamance && canSellPhonePack(alamance)).toBe(true);
+    expect(alamance && canSellStarter(alamance)).toBe(false);
+    expect(henderson && canSellPhonePack(henderson)).toBe(false);
+    expect(dc && countyLabel(dc)).toBe("District of Columbia");
+    const starter = priceCartLine(wake!, {
+      countyId: wake!.id,
+      kind: "starter",
+      leads: 500,
+      lockMode: "standard",
+    });
+    expect(starter?.totalDollars).toBe(225);
+    expect(starter?.trade).toBe("solar");
+  });
+
+  it("lists California and keeps roofing unsellable", () => {
+    const california = filterCounties({ trade: "solar", state: "CA", query: "san diego" });
+    expect(california).toHaveLength(1);
+    expect(california[0]?.phones).toBe(10113);
+    const roofing = COUNTIES.find((county) => county.trade === "roofing");
+    expect(roofing && canSellPhonePack(roofing)).toBe(false);
   });
 });
 

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCounty, tradeLabel } from "@/lib/inventory";
+import { countyLabel, getCounty, tradeLabel } from "@/lib/inventory";
 import { sql } from "@/lib/db";
 import { cleanText, newId, parseContact } from "@/lib/validation";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
@@ -34,7 +34,7 @@ export async function POST(request: Request) {
       contact.phone,
       tradeLabel(county.trade),
       county.id,
-      `${county.county} County, ${county.state}`,
+      countyLabel(county),
       notes,
     ],
   );

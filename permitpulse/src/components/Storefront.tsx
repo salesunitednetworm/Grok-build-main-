@@ -7,8 +7,10 @@ import { useCart } from "./cart-context";
 import {
   COUNTIES,
   HVAC_MARKET,
+  SOLAR_MARKET,
   STATES,
   TRADES,
+  countyLabel,
   filterCounties,
   tradeLabel,
   type CountyInventory,
@@ -52,6 +54,13 @@ export function Storefront() {
   );
 
   useEffect(() => {
+    if (starterCounties.length === 0) return;
+    if (!starterCounties.some((county) => county.id === bundleCountyId)) {
+      setBundleCountyId(starterCounties[0].id);
+    }
+  }, [starterCounties, bundleCountyId]);
+
+  useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") setDrawer(null);
     }
@@ -82,7 +91,7 @@ export function Storefront() {
 
   function addCounty(county: CountyInventory, kind: "exclusive" | "starter") {
     const error = cart.addLine(county.id, kind, kind === "starter" ? 500 : county.phones ?? 0);
-    setNotice(error ?? `${county.county} County added to the cart.`);
+    setNotice(error ?? `${countyLabel(county)} added to the cart.`);
     if (!error) setDrawer("cart");
   }
 
@@ -138,25 +147,68 @@ export function Storefront() {
           <aside className="panel p-5 md:p-6">
             <div className="flex items-center justify-between gap-3">
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--amber)]">Live inventory ticker</p>
-              <span className="badge badge-ready">Ready now</span>
+              <span className={`badge ${trade === "roofing" ? "badge-expanding" : "badge-ready"}`}>
+                {trade === "roofing" ? "Reserve" : "Ready now"}
+              </span>
             </div>
-            <h2 className="serif mt-3 text-2xl">{HVAC_MARKET.name}</h2>
-            <dl className="mt-5 grid grid-cols-2 gap-3">
-              <Stat label="Total verified permits" value={formatNumber(HVAC_MARKET.permits)} />
-              <Stat label="Verified homeowner phones" value={formatNumber(HVAC_MARKET.phones)} />
-              <Stat label="Active counties" value={String(HVAC_MARKET.ringCounties)} />
-              <Stat label="Avg. equipment age" value={HVAC_MARKET.equipmentAgeLabel} />
-            </dl>
-            <p className="mt-4 text-sm leading-6 text-[var(--muted)]">{HVAC_MARKET.sourceNote}</p>
+            {trade === "solar" ? (
+              <>
+                <h2 className="serif mt-3 text-2xl">{SOLAR_MARKET.name}</h2>
+                <dl className="mt-5 grid grid-cols-2 gap-3">
+                  <Stat label="Homeowners with phones" value={formatNumber(SOLAR_MARKET.phones)} />
+                  <Stat label="Phones on file" value={formatNumber(SOLAR_MARKET.phones)} />
+                  <Stat label="County files" value={String(SOLAR_MARKET.counties)} />
+                  <Stat label="Batch-ready counties" value={String(SOLAR_MARKET.starterCounties)} />
+                </dl>
+                <p className="mt-4 text-sm leading-6 text-[var(--muted)]">{SOLAR_MARKET.sourceNote}</p>
+              </>
+            ) : trade === "roofing" ? (
+              <>
+                <h2 className="serif mt-3 text-2xl">15+ Year Roofing</h2>
+                <p className="mt-4 text-sm leading-6 text-[var(--muted)]">
+                  Roofing stays in its own trade file. County counts publish when the 15+ year pull is verified, and those
+                  files are open for reservation now.
+                </p>
+              </>
+            ) : (
+              <>
+                <h2 className="serif mt-3 text-2xl">{HVAC_MARKET.name}</h2>
+                <dl className="mt-5 grid grid-cols-2 gap-3">
+                  <Stat label="Total verified permits" value={formatNumber(HVAC_MARKET.permits)} />
+                  <Stat label="Verified homeowner phones" value={formatNumber(HVAC_MARKET.phones)} />
+                  <Stat label="Active counties" value={String(HVAC_MARKET.ringCounties)} />
+                  <Stat label="Avg. equipment age" value={HVAC_MARKET.equipmentAgeLabel} />
+                </dl>
+                <p className="mt-4 text-sm leading-6 text-[var(--muted)]">{HVAC_MARKET.sourceNote}</p>
+              </>
+            )}
           </aside>
         </section>
 
         <section className="border-y border-[var(--line)] bg-[rgba(12,26,43,0.7)]">
           <div className="shell grid gap-3 py-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Ticker label="Henderson, NC" value="9,998 permits · 8,040 phones" />
-            <Ticker label="Buncombe, NC" value="14,843 permits · 7,140 phones" />
-            <Ticker label="Polk, NC" value="239 permits · 181 phones" />
-            <Ticker label="Expanding metros" value="Charlotte · Raleigh · Charleston · Jacksonville" />
+            {trade === "solar" ? (
+              <>
+                <Ticker label="Cook County, IL" value="11,358 phones" />
+                <Ticker label="San Diego County, CA" value="10,113 phones" />
+                <Ticker label="District of Columbia" value="9,090 phones" />
+                <Ticker label="10-state solar pull" value="118,821 phones · 39 batch counties" />
+              </>
+            ) : trade === "roofing" ? (
+              <>
+                <Ticker label="Roofing files" value="Held separate from HVAC and solar" />
+                <Ticker label="Age rule" value="15+ year residential roof permits" />
+                <Ticker label="Status" value="County files open for reservation" />
+                <Ticker label="Checkout" value="Phone packs open after counts are verified" />
+              </>
+            ) : (
+              <>
+                <Ticker label="Henderson, NC" value="9,998 permits · 8,040 phones" />
+                <Ticker label="Buncombe, NC" value="14,843 permits · 7,140 phones" />
+                <Ticker label="Polk, NC" value="239 permits · 181 phones" />
+                <Ticker label="Expanding metros" value="Charlotte · Raleigh · Charleston · Jacksonville" />
+              </>
+            )}
           </div>
         </section>
 
@@ -224,7 +276,7 @@ export function Storefront() {
                   onStarter={() => addCounty(county, "starter")}
                   onBundle={(leads) => {
                     const error = cart.addLine(county.id, "bundle", leads);
-                    setNotice(error ?? `${county.county} County custom bundle added to the cart.`);
+                    setNotice(error ?? `${countyLabel(county)} custom bundle added to the cart.`);
                     if (!error) setDrawer("cart");
                   }}
                 />
@@ -268,7 +320,7 @@ export function Storefront() {
                   {starterCounties.length === 0 ? <option value="">No county file with 500 leads</option> : null}
                   {starterCounties.map((county) => (
                     <option key={county.id} value={county.id}>
-                      {county.county} County, {county.state}
+                      {countyLabel(county)}
                     </option>
                   ))}
                 </select>
@@ -293,7 +345,7 @@ export function Storefront() {
                   if (!county) return;
                   const leads = Math.max(500, bundleLeads);
                   const error = cart.addLine(county.id, "bundle", leads);
-                  setNotice(error ?? `${county.county} custom bundle set to ${leads} leads.`);
+                  setNotice(error ?? `${countyLabel(county)} custom bundle set to ${leads} leads.`);
                   if (!error) setDrawer("cart");
                 }}
               >
@@ -306,7 +358,7 @@ export function Storefront() {
         <section id="method" className="shell grid gap-4 pb-16 md:grid-cols-3">
           <Method
             title="County permits, not scraped guesses"
-            body="HVAC files come from residential mechanical permits aged 10 years or more. Phone matches are verified homeowner numbers. Installer and business phones are stripped."
+            body="HVAC files come from residential mechanical permits aged 10 years or more. Solar files come from the 10-state pull, with a phone on every homeowner row. Installer and business phones stay out of the HVAC files."
           />
           <Method
             title="Trades stay separated"
@@ -336,7 +388,7 @@ export function Storefront() {
             <div>
               <p className="badge badge-expanding">SAMPLE PREVIEW</p>
               <h3 className="serif mt-3 text-2xl">
-                {active.county} County, {active.state}
+                {countyLabel(active)}
               </h3>
               <p className="mt-2 text-sm text-[var(--muted)]">
                 {tradeLabel(active.trade)} column structure. Names, addresses, and phones below are fictional placeholders.
@@ -514,7 +566,7 @@ export function Storefront() {
             </button>
           </div>
           <p className="mt-3 text-sm text-[var(--muted)]">
-            {active.county} County, {active.state} · {tradeLabel(active.trade)}
+            {countyLabel(active)} · {tradeLabel(active.trade)}
           </p>
           <form
             className="mt-5 grid gap-3"
@@ -562,7 +614,7 @@ function CountyCard({
   const phones = county.phones ?? 0;
   const sellable = canSellPhonePack(county);
   const starter = canSellStarter(county);
-  const readyNow = county.availability === "ready" && (county.trade !== "hvac" || sellable);
+  const readyNow = sellable;
   const [customLeads, setCustomLeads] = useState(500);
   return (
     <article className="panel p-5">
@@ -570,7 +622,7 @@ function CountyCard({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-xl font-semibold">
-              {county.county} County, {county.state}
+              {countyLabel(county)}
             </h3>
             <span className={`badge ${readyNow ? "badge-ready" : "badge-expanding"}`}>
               {readyNow ? "Ready Now" : "Expanding — Reserve"}
@@ -581,8 +633,14 @@ function CountyCard({
         <div className="text-sm text-[var(--muted)]">{tradeLabel(county.trade)}</div>
       </div>
       <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Total permits" value={county.permits == null ? "—" : formatNumber(county.permits)} />
-        <Stat label="Verified homeowner phones" value={county.phones == null ? "—" : formatNumber(county.phones)} />
+        <Stat
+          label={county.trade === "solar" ? "Homeowner records" : "Total permits"}
+          value={county.permits == null ? "—" : formatNumber(county.permits)}
+        />
+        <Stat
+          label={county.trade === "solar" ? "Phones on file" : "Verified homeowner phones"}
+          value={county.phones == null ? "—" : formatNumber(county.phones)}
+        />
         <Stat
           label="Exclusive county pack"
           value={sellable ? formatMoneyExact(exclusivePackPrice(phones)).replace(".00", "") : "Reserve"}
@@ -620,7 +678,7 @@ function CountyCard({
               max={phones}
               value={customLeads}
               onChange={(event) => setCustomLeads(Number(event.target.value))}
-              aria-label={`Custom lead count for ${county.county} County`}
+              aria-label={`Custom lead count for ${countyLabel(county)}`}
             />
             <button
               className="btn btn-ghost"
