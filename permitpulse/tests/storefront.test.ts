@@ -3,6 +3,7 @@ import { COUNTIES, HVAC_MARKET, SOLAR_MARKET, countyLabel, filterCounties } from
 import {
   canSellPhonePack,
   canSellStarter,
+  checkoutBatchOffer,
   estimateRoi,
   exclusivePackPrice,
   priceCartLine,
@@ -88,6 +89,18 @@ describe("pricing", () => {
 
   it("prices a 500-lead starter at 45 cents", () => {
     expect(starterPackPrice()).toBe(225);
+  });
+
+  it("offers a checkout starter batch when the county has 500 phones", () => {
+    const henderson = COUNTIES.find((county) => county.id === "hvac-nc-henderson");
+    const polk = COUNTIES.find((county) => county.id === "hvac-nc-polk");
+    const starter = henderson ? checkoutBatchOffer(henderson, "standard") : null;
+    const exclusive = polk ? checkoutBatchOffer(polk, "standard") : null;
+    expect(starter?.kind).toBe("starter");
+    expect(starter?.leads).toBe(500);
+    expect(starter?.totalDollars).toBe(225);
+    expect(exclusive?.kind).toBe("exclusive");
+    expect(exclusive?.leads).toBe(181);
   });
 
   it("blocks starter packs under 500 verified phones", () => {

@@ -393,7 +393,7 @@ export function Storefront() {
       <footer className="border-t border-[var(--line)] py-8">
         <div className="shell flex flex-col gap-2 text-sm text-[var(--muted)] md:flex-row md:justify-between">
           <p>PermitPulse · HELP Technologies LLC</p>
-          <p>Demo checkout records the reservation. No card is charged on this storefront.</p>
+          <p>Checkout records the county batch reservation. No card is charged on this storefront.</p>
         </div>
       </footer>
 
@@ -567,11 +567,11 @@ export function Storefront() {
             <p className="mt-2 font-semibold">{roi.headline}</p>
           </div>
           <div className="mt-5 flex items-center justify-between">
-            <span className="text-[var(--muted)]">Due at demo checkout</span>
+            <span className="text-[var(--muted)]">Reservation Total</span>
             <strong>{formatMoney(cart.subtotalCents)}</strong>
           </div>
           <Link href="/checkout" className="btn btn-primary mt-4 w-full" onClick={() => setDrawer(null)}>
-            Continue to demo checkout
+            Continue to Checkout
           </Link>
         </aside>
       ) : null}

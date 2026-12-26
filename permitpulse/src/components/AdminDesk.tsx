@@ -12,6 +12,11 @@ type Desk = {
   inventory: RequestRow[];
 };
 
+type DeskEntry = {
+  id: string;
+  cells: string[];
+};
+
 export function AdminDesk({
   unlocked,
   demoEnabled,
@@ -28,6 +33,17 @@ export function AdminDesk({
   const [desk, setDesk] = useState<Desk | null>(initialDesk);
   const [open, setOpen] = useState(unlocked);
 
+  async function refreshDesk() {
+    const deskResponse = await fetch("/api/admin/desk");
+    const nextDesk = (await deskResponse.json()) as Desk & { error?: string };
+    if (!deskResponse.ok) {
+      setError(nextDesk.error ?? "Could not load requests.");
+      return false;
+    }
+    setDesk(nextDesk);
+    return true;
+  }
+
   async function unlock(demo: boolean) {
     setError("");
     const response = await fetch("/api/admin/session", {
@@ -40,14 +56,7 @@ export function AdminDesk({
       setError(payload.error ?? "Could not open the seller desk.");
       return;
     }
-    const deskResponse = await fetch("/api/admin/desk");
-    const nextDesk = (await deskResponse.json()) as Desk & { error?: string };
-    if (!deskResponse.ok) {
-      setError(nextDesk.error ?? "Could not load requests.");
-      return;
-    }
-    setDesk(nextDesk);
-    setOpen(true);
+    if (await refreshDesk()) setOpen(true);
   }
 
   async function onSubmit(event: FormEvent) {
@@ -59,6 +68,19 @@ export function AdminDesk({
     await fetch("/api/admin/session", { method: "DELETE" });
     setOpen(false);
     setDesk(null);
+  }
+
+  async function removeRow(kind: "orders" | "sample-requests", id: string, label: string) {
+    const confirmed = window.confirm(`Delete ${label}? This cannot be undone.`);
+    if (!confirmed) return;
+    setError("");
+    const response = await fetch(`/api/admin/${kind}/${id}`, { method: "DELETE" });
+    const payload = (await response.json()) as { error?: string };
+    if (!response.ok) {
+      setError(payload.error ?? "Could not delete that row.");
+      return;
+    }
+    await refreshDesk();
   }
 
   return (
@@ -110,45 +132,57 @@ export function AdminDesk({
           <button className="btn btn-ghost w-fit" type="button" onClick={() => void logout()}>
             Lock desk
           </button>
+          {error ? <p className="text-sm text-[var(--amber)]">{error}</p> : null}
           <DeskTable
             title="Buyer orders"
-            empty="No demo orders yet."
-            rows={(desk?.orders ?? []).map((order) => [
-              order.order_number,
-              order.company_name,
-              order.contact_name,
-              order.email,
-              order.trade,
-              formatMoney(order.subtotal_cents),
-              new Date(order.created_at).toLocaleString(),
-            ])}
+            empty="No orders yet."
+            rows={(desk?.orders ?? []).map((order) => ({
+              id: order.id,
+              cells: [
+                order.order_number,
+                order.company_name,
+                order.contact_name,
+                order.email,
+                order.trade,
+                formatMoney(order.subtotal_cents),
+                new Date(order.created_at).toLocaleString(),
+              ],
+            }))}
             headers={["Order", "Company", "Contact", "Email", "Trade", "Total", "Received"]}
+            onDelete={(row) => void removeRow("orders", row.id, `order ${row.cells[0]}`)}
           />
           <DeskTable
             title="Sample pack requests"
             empty="No sample requests yet."
-            rows={(desk?.samples ?? []).map((row) => [
-              row.company_name,
-              row.contact_name,
-              row.email,
-              row.trade,
-              row.county_label,
-              new Date(row.created_at).toLocaleString(),
-            ])}
+            rows={(desk?.samples ?? []).map((row) => ({
+              id: row.id,
+              cells: [
+                row.company_name,
+                row.contact_name,
+                row.email,
+                row.trade,
+                row.county_label,
+                new Date(row.created_at).toLocaleString(),
+              ],
+            }))}
             headers={["Company", "Contact", "Email", "Trade", "County", "Received"]}
+            onDelete={(row) => void removeRow("sample-requests", row.id, `the sample request from ${row.cells[0]}`)}
           />
           <DeskTable
             title="County reservation requests"
             empty="No county reservations yet."
-            rows={(desk?.inventory ?? []).map((row) => [
-              row.company_name,
-              row.contact_name,
-              row.email,
-              row.trade,
-              row.county_label,
-              row.notes || "—",
-              new Date(row.created_at).toLocaleString(),
-            ])}
+            rows={(desk?.inventory ?? []).map((row) => ({
+              id: row.id,
+              cells: [
+                row.company_name,
+                row.contact_name,
+                row.email,
+                row.trade,
+                row.county_label,
+                row.notes || "—",
+                new Date(row.created_at).toLocaleString(),
+              ],
+            }))}
             headers={["Company", "Contact", "Email", "Trade", "County", "Notes", "Received"]}
           />
         </div>
@@ -163,12 +197,15 @@ function DeskTable({
   headers,
   rows,
   empty,
+  onDelete,
 }: {
   title: string;
   headers: string[];
-  rows: string[][];
+  rows: DeskEntry[];
   empty: string;
+  onDelete?: (row: DeskEntry) => void;
 }) {
+  const columns = onDelete ? [...headers, "Actions"] : headers;
   return (
     <section className="panel p-5">
       <h2 className="text-xl font-semibold">{title}</h2>
@@ -180,33 +217,45 @@ function DeskTable({
             <table className="data">
               <thead>
                 <tr>
-                  {headers.map((header) => (
+                  {columns.map((header) => (
                     <th key={header}>{header}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row, index) => (
-                  <tr key={`${title}-${index}`}>
-                    {row.map((cell, cellIndex) => (
-                      <td key={`${title}-${index}-${cellIndex}`}>{cell}</td>
+                {rows.map((row) => (
+                  <tr key={`${title}-${row.id}`}>
+                    {row.cells.map((cell, cellIndex) => (
+                      <td key={`${title}-${row.id}-${cellIndex}`}>{cell}</td>
                     ))}
+                    {onDelete ? (
+                      <td>
+                        <button className="btn btn-amber" type="button" onClick={() => onDelete(row)}>
+                          Delete
+                        </button>
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           <div className="desk-cards mt-4">
-            {rows.map((row, index) => (
-              <article key={`${title}-card-${index}`} className="rounded-2xl border border-[var(--line)] p-4">
+            {rows.map((row) => (
+              <article key={`${title}-card-${row.id}`} className="rounded-2xl border border-[var(--line)] p-4">
                 <dl className="grid gap-2 text-sm">
                   {headers.map((header, cellIndex) => (
-                    <div key={`${title}-${index}-${header}`}>
+                    <div key={`${title}-${row.id}-${header}`}>
                       <dt className="text-[var(--muted)]">{header}</dt>
-                      <dd className="font-semibold break-words">{row[cellIndex]}</dd>
+                      <dd className="font-semibold break-words">{row.cells[cellIndex]}</dd>
                     </div>
                   ))}
                 </dl>
+                {onDelete ? (
+                  <button className="btn btn-amber mt-3" type="button" onClick={() => onDelete(row)}>
+                    Delete
+                  </button>
+                ) : null}
               </article>
             ))}
           </div>

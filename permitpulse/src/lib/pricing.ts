@@ -61,6 +61,11 @@ export function exclusiveOffer(county: CountyInventory): PricedOffer | null {
   };
 }
 
+export function checkoutBatchOffer(county: CountyInventory, lockMode: LockMode): PricedOffer | null {
+  if (lockMode === "exclusive" || !canSellStarter(county)) return exclusiveOffer(county);
+  return starterOffer(county);
+}
+
 export function starterOffer(county: CountyInventory, leads: number = STARTER_MIN_LEADS): PricedOffer | null {
   if (!canSellStarter(county) || county.phones == null) return null;
   const quantity = Math.min(county.phones, Math.max(STARTER_MIN_LEADS, Math.floor(leads)));

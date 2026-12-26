@@ -43,3 +43,13 @@ export async function getOrder(id: string): Promise<OrderRow | null> {
   const rows = await sql<OrderRow>("select * from orders where id = $1", [id]);
   return rows[0] ?? null;
 }
+
+export async function deleteOrder(id: string): Promise<boolean> {
+  const rows = await sql<{ id: string }>("delete from orders where id = $1 returning id", [id]);
+  return rows.length > 0;
+}
+
+export async function deleteSampleRequest(id: string): Promise<boolean> {
+  const rows = await sql<{ id: string }>("delete from sample_requests where id = $1 returning id", [id]);
+  return rows.length > 0;
+}

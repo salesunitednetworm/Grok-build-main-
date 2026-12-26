@@ -46,6 +46,9 @@ export async function POST(request: Request) {
 
 export async function DELETE() {
   const response = NextResponse.json({ ok: true });
-  response.cookies.set(SELLER_COOKIE, "", { httpOnly: true, path: "/", maxAge: 0 });
+  response.cookies.set(SELLER_COOKIE, "", {
+    ...(await sellerCookieOptions()),
+    maxAge: 0,
+  });
   return response;
 }

@@ -15,6 +15,7 @@ type CartContextValue = {
   clear: () => void;
   subtotalCents: number;
   leadCount: number;
+  ready: boolean;
 };
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -92,8 +93,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       clear: () => setLines([]),
       subtotalCents: lines.reduce((sum, line) => sum + line.totalCents, 0),
       leadCount: lines.reduce((sum, line) => sum + line.leads, 0),
+      ready,
     };
-  }, [lines, lockMode]);
+  }, [lines, lockMode, ready]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

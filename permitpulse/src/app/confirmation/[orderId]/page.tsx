@@ -25,6 +25,7 @@ export default async function ConfirmationPage({ params }: { params: Promise<{ o
       <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--emerald)]">Order confirmation</p>
       <h1 className="serif mt-2 text-4xl">Reservation received.</h1>
       <p className="mt-3 text-[var(--muted)]">
+        Your county batch reservation is locked in—HELP Technologies LLC will send your invoice and delivery confirmation.
         Order {order.order_number} is on the seller desk. Download the sample CSV now to confirm the CRM columns. Live
         homeowner records are delivered only after the order is fulfilled.
       </p>
@@ -68,7 +69,7 @@ export default async function ConfirmationPage({ params }: { params: Promise<{ o
           ))}
         </div>
         <div className="mt-4 flex justify-between text-lg">
-          <span>Total</span>
+          <span>Reservation Total</span>
           <strong>{formatMoney(order.subtotal_cents)}</strong>
         </div>
         <div className="mt-6 flex flex-wrap gap-3">

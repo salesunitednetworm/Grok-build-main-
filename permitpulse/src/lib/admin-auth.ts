@@ -47,7 +47,9 @@ export async function sellerCookieOptions() {
   return {
     httpOnly: true,
     sameSite: "lax" as const,
-    secure: published(),
+    secure: Boolean(
+      process.env.CURSOR_APP_ID || process.env.VERCEL || process.env.NODE_ENV === "production",
+    ),
     path: "/",
     maxAge: 60 * 60 * 12,
   };
