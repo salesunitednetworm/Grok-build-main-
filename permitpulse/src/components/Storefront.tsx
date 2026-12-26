@@ -69,6 +69,14 @@ export function Storefront() {
   }, []);
 
   const counties = useMemo(() => filterCounties({ trade, state, query }), [trade, state, query]);
+  const stateOptions = useMemo(
+    () => STATES.filter((code) => COUNTIES.some((county) => county.trade === trade && county.state === code)),
+    [trade],
+  );
+
+  useEffect(() => {
+    if (state !== "ALL" && !stateOptions.includes(state)) setState("ALL");
+  }, [state, stateOptions]);
   const tradeInfo = TRADES.find((item) => item.id === trade)!;
   const roi = estimateRoi({
     leads: cart.leadCount,
@@ -245,7 +253,7 @@ export function Storefront() {
               aria-label="Filter by state"
             >
               <option value="ALL">All states</option>
-              {STATES.map((code) => (
+              {stateOptions.map((code) => (
                 <option key={code} value={code}>
                   {code}
                 </option>
@@ -260,7 +268,18 @@ export function Storefront() {
             />
           </div>
 
-          {notice ? <p className="mt-4 text-sm text-[var(--emerald)]">{notice}</p> : null}
+          {notice ? (
+            <p
+              className={`mt-4 rounded-2xl border px-4 py-3 text-sm ${
+                notice.startsWith("Keep ")
+                  ? "border-[var(--amber)] text-[var(--amber)]"
+                  : "border-[var(--line)] text-[var(--emerald)]"
+              }`}
+              role="status"
+            >
+              {notice}
+            </p>
+          ) : null}
 
           <div className="mt-6 grid gap-4">
             {counties.length === 0 ? (
@@ -306,7 +325,7 @@ export function Storefront() {
               </button>
             </div>
             <p className="mt-3 text-sm text-[var(--muted)]">
-              Standard batch uses $0.45 per verified phone, minimum 500 leads. Exclusive lock prices the full county
+              Standard batch uses $0.45 per phone, minimum 500 leads. Exclusive lock prices the full county
               phone file from $1,500 to $5,000 and holds that territory for 90 days.
             </p>
             <div className="mt-5 flex flex-wrap items-end gap-3">
@@ -504,7 +523,7 @@ export function Storefront() {
           </div>
           <div className="mt-5 grid gap-3">
             {cart.lines.length === 0 ? (
-              <p className="text-sm text-[var(--muted)]">No county packs yet. Add a ready HVAC file from the explorer.</p>
+              <p className="text-sm text-[var(--muted)]">No county packs yet. Add a ready county file from the explorer.</p>
             ) : (
               cart.lines.map((line) => (
                 <div key={line.countyId} className="rounded-2xl border border-[var(--line)] p-4">
@@ -512,7 +531,7 @@ export function Storefront() {
                     <div>
                       <p className="font-semibold">{line.label}</p>
                       <p className="mt-1 text-sm text-[var(--muted)]">
-                        {formatNumber(line.leads)} verified phones · {line.lockMode === "exclusive" ? "90-day hold" : "Standard batch"}
+                        {tradeLabel(line.trade)} · {formatNumber(line.leads)} phones · {line.lockMode === "exclusive" ? "90-day hold" : "Standard batch"}
                       </p>
                     </div>
                     <p className="font-semibold">{formatMoney(line.totalCents)}</p>
