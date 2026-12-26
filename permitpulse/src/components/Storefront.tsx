@@ -1,0 +1,721 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { SiteHeader } from "./SiteHeader";
+import { useCart } from "./cart-context";
+import {
+  COUNTIES,
+  HVAC_MARKET,
+  STATES,
+  TRADES,
+  filterCounties,
+  tradeLabel,
+  type CountyInventory,
+  type StateCode,
+  type TradeId,
+} from "@/lib/inventory";
+import {
+  canSellPhonePack,
+  canSellStarter,
+  estimateRoi,
+  exclusivePackPrice,
+  starterPackPrice,
+} from "@/lib/pricing";
+import { SAMPLE_COLUMNS, sampleRows } from "@/lib/sample";
+import { formatMoney, formatMoneyExact, formatNumber } from "@/lib/format";
+
+type Drawer = "sample" | "cart" | "reserve" | "sample-request" | null;
+
+const emptyContact = { companyName: "", contactName: "", email: "", phone: "" };
+
+export function Storefront() {
+  const cart = useCart();
+  const [trade, setTrade] = useState<TradeId>("hvac");
+  const [state, setState] = useState<StateCode | "ALL">("ALL");
+  const [query, setQuery] = useState("");
+  const [drawer, setDrawer] = useState<Drawer>(null);
+  const [active, setActive] = useState<CountyInventory | null>(null);
+  const [notice, setNotice] = useState("");
+  const [ticket, setTicket] = useState(9500);
+  const [closeRate, setCloseRate] = useState(1.5);
+  const [bundleLeads, setBundleLeads] = useState(500);
+  const [contact, setContact] = useState(emptyContact);
+  const [reserveNotes, setReserveNotes] = useState("");
+  const [formError, setFormError] = useState("");
+  const [formOk, setFormOk] = useState("");
+  const [bundleCountyId, setBundleCountyId] = useState("hvac-nc-henderson");
+
+  const starterCounties = useMemo(
+    () => COUNTIES.filter((county) => county.trade === trade && canSellStarter(county)),
+    [trade],
+  );
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setDrawer(null);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const counties = useMemo(() => filterCounties({ trade, state, query }), [trade, state, query]);
+  const tradeInfo = TRADES.find((item) => item.id === trade)!;
+  const roi = estimateRoi({
+    leads: cart.leadCount,
+    listCost: cart.subtotalCents / 100,
+    ticket,
+    closeRatePercent: closeRate,
+  });
+
+  function openSample(county: CountyInventory) {
+    setActive(county);
+    setDrawer("sample");
+  }
+
+  function openReserve(county: CountyInventory) {
+    setActive(county);
+    setFormError("");
+    setFormOk("");
+    setDrawer("reserve");
+  }
+
+  function addCounty(county: CountyInventory, kind: "exclusive" | "starter") {
+    const error = cart.addLine(county.id, kind, kind === "starter" ? 500 : county.phones ?? 0);
+    setNotice(error ?? `${county.county} County added to the cart.`);
+    if (!error) setDrawer("cart");
+  }
+
+  async function submitReserve(kind: "reserve" | "sample-request") {
+    if (!active) return;
+    setFormError("");
+    setFormOk("");
+    const endpoint = kind === "reserve" ? "/api/inventory-requests" : "/api/sample-requests";
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...contact, countyId: active.id, notes: reserveNotes }),
+    });
+    const payload = (await response.json()) as { error?: string };
+    if (!response.ok) {
+      setFormError(payload.error ?? "Could not save the request.");
+      return;
+    }
+    setFormOk(kind === "reserve" ? "County reservation saved." : "Sample pack request saved.");
+    setContact(emptyContact);
+  }
+
+  return (
+    <div>
+      <SiteHeader onOpenCart={() => setDrawer("cart")} />
+
+      <main>
+        <section className="shell grid gap-8 py-10 lg:grid-cols-[1.15fr_0.85fr] lg:py-16">
+          <div>
+            <p className="mb-4 text-xs font-bold uppercase tracking-[0.18em] text-[var(--emerald)]">
+              Aged permit inventory · HELP Technologies LLC
+            </p>
+            <h1 className="serif max-w-3xl text-4xl leading-[1.05] tracking-tight md:text-6xl">
+              Exclusive homeowner lists built from real county building permits.
+            </h1>
+            <p className="mt-5 max-w-2xl text-lg leading-8 text-[var(--muted)]">
+              10+ Year HVAC, 15+ Year Roofs, Existing Solar — kept in separate trade files. Browse verified
+              county counts, inspect a labeled sample, and price a pack before you talk to sales.
+            </p>
+            <div className="mt-7 flex flex-wrap gap-3">
+              <a href="#inventory" className="btn btn-primary">
+                Browse county inventory
+              </a>
+              <a className="btn btn-ghost" href="/api/sample-csv?trade=hvac">
+                Download HVAC sample CSV
+              </a>
+            </div>
+            <p className="mt-4 text-sm text-[var(--muted)]">
+              Shared leads often run $50–$150 and get sold again. PermitPulse prices verified phone files by the county.
+            </p>
+          </div>
+
+          <aside className="panel p-5 md:p-6">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--amber)]">Live inventory ticker</p>
+              <span className="badge badge-ready">Ready now</span>
+            </div>
+            <h2 className="serif mt-3 text-2xl">{HVAC_MARKET.name}</h2>
+            <dl className="mt-5 grid grid-cols-2 gap-3">
+              <Stat label="Total verified permits" value={formatNumber(HVAC_MARKET.permits)} />
+              <Stat label="Verified homeowner phones" value={formatNumber(HVAC_MARKET.phones)} />
+              <Stat label="Active counties" value={String(HVAC_MARKET.ringCounties)} />
+              <Stat label="Avg. equipment age" value={HVAC_MARKET.equipmentAgeLabel} />
+            </dl>
+            <p className="mt-4 text-sm leading-6 text-[var(--muted)]">{HVAC_MARKET.sourceNote}</p>
+          </aside>
+        </section>
+
+        <section className="border-y border-[var(--line)] bg-[rgba(12,26,43,0.7)]">
+          <div className="shell grid gap-3 py-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Ticker label="Henderson, NC" value="9,998 permits · 8,040 phones" />
+            <Ticker label="Buncombe, NC" value="14,843 permits · 7,140 phones" />
+            <Ticker label="Polk, NC" value="239 permits · 181 phones" />
+            <Ticker label="Expanding metros" value="Charlotte · Raleigh · Charleston · Jacksonville" />
+          </div>
+        </section>
+
+        <section id="inventory" className="shell py-12">
+          <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--emerald)]">County and trade explorer</p>
+              <h2 className="serif mt-2 text-3xl md:text-4xl">Inspect the file before you buy it.</h2>
+            </div>
+            <p className="max-w-md text-sm leading-6 text-[var(--muted)]">{tradeInfo.description}</p>
+          </div>
+
+          <div className="mt-6 flex flex-wrap gap-2">
+            {TRADES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`btn ${trade === item.id ? "btn-primary" : "btn-ghost"}`}
+                onClick={() => {
+                  setTrade(item.id);
+                  setNotice("");
+                }}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-4 grid gap-3 md:grid-cols-[180px_1fr]">
+            <select
+              className="field"
+              value={state}
+              onChange={(event) => setState(event.target.value as StateCode | "ALL")}
+              aria-label="Filter by state"
+            >
+              <option value="ALL">All states</option>
+              {STATES.map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
+            <input
+              className="field"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search by county"
+              aria-label="Search by county"
+            />
+          </div>
+
+          {notice ? <p className="mt-4 text-sm text-[var(--emerald)]">{notice}</p> : null}
+
+          <div className="mt-6 grid gap-4">
+            {counties.length === 0 ? (
+              <div className="panel p-6 text-[var(--muted)]">No counties match that search in this trade file.</div>
+            ) : (
+              counties.map((county) => (
+                <CountyCard
+                  key={county.id}
+                  county={county}
+                  onSample={() => openSample(county)}
+                  onReserve={() => openReserve(county)}
+                  onExclusive={() => addCounty(county, "exclusive")}
+                  onStarter={() => addCounty(county, "starter")}
+                  onBundle={(leads) => {
+                    const error = cart.addLine(county.id, "bundle", leads);
+                    setNotice(error ?? `${county.county} County custom bundle added to the cart.`);
+                    if (!error) setDrawer("cart");
+                  }}
+                />
+              ))
+            )}
+          </div>
+        </section>
+
+        <section id="builder" className="shell pb-12">
+          <div className="panel p-5 md:p-7">
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--emerald)]">Pack builder</p>
+            <h2 className="serif mt-2 text-3xl">Build the county pack, then check the payback.</h2>
+            <div className="mt-5 grid gap-3 md:grid-cols-2">
+              <button
+                type="button"
+                className={`btn ${cart.lockMode === "standard" ? "btn-primary" : "btn-ghost"}`}
+                onClick={() => cart.setLockMode("standard")}
+              >
+                Standard batch
+              </button>
+              <button
+                type="button"
+                className={`btn ${cart.lockMode === "exclusive" ? "btn-primary" : "btn-ghost"}`}
+                onClick={() => cart.setLockMode("exclusive")}
+              >
+                Exclusive lock · 90-day territory hold
+              </button>
+            </div>
+            <p className="mt-3 text-sm text-[var(--muted)]">
+              Standard batch uses $0.45 per verified phone, minimum 500 leads. Exclusive lock prices the full county
+              phone file from $1,500 to $5,000 and holds that territory for 90 days.
+            </p>
+            <div className="mt-5 flex flex-wrap items-end gap-3">
+              <label className="text-sm">
+                County file
+                <select
+                  className="field mt-1 w-56"
+                  value={starterCounties.some((county) => county.id === bundleCountyId) ? bundleCountyId : ""}
+                  onChange={(event) => setBundleCountyId(event.target.value)}
+                >
+                  {starterCounties.length === 0 ? <option value="">No county file with 500 leads</option> : null}
+                  {starterCounties.map((county) => (
+                    <option key={county.id} value={county.id}>
+                      {county.county} County, {county.state}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-sm">
+                Custom bundle size
+                <input
+                  className="field mt-1 w-40"
+                  type="number"
+                  min={500}
+                  value={bundleLeads}
+                  onChange={(event) => setBundleLeads(Number(event.target.value))}
+                />
+              </label>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={starterCounties.length === 0}
+                onClick={() => {
+                  const county =
+                    starterCounties.find((item) => item.id === bundleCountyId) ?? starterCounties[0];
+                  if (!county) return;
+                  const leads = Math.max(500, bundleLeads);
+                  const error = cart.addLine(county.id, "bundle", leads);
+                  setNotice(error ?? `${county.county} custom bundle set to ${leads} leads.`);
+                  if (!error) setDrawer("cart");
+                }}
+              >
+                Add custom bundle
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section id="method" className="shell grid gap-4 pb-16 md:grid-cols-3">
+          <Method
+            title="County permits, not scraped guesses"
+            body="HVAC files come from residential mechanical permits aged 10 years or more. Phone matches are verified homeowner numbers. Installer and business phones are stripped."
+          />
+          <Method
+            title="Trades stay separated"
+            body="HVAC, roofing, and solar never share a cart or a CSV. A solar permit is not sold as an HVAC change-out lead."
+          />
+          <Method
+            title="Samples are labeled samples"
+            body="Preview rows use fictional names and 555 numbers so you can see the CRM columns. Live homeowner records are delivered only after the order is fulfilled."
+          />
+        </section>
+      </main>
+
+      <footer className="border-t border-[var(--line)] py-8">
+        <div className="shell flex flex-col gap-2 text-sm text-[var(--muted)] md:flex-row md:justify-between">
+          <p>PermitPulse · HELP Technologies LLC</p>
+          <p>Demo checkout records the reservation. No card is charged on this storefront.</p>
+        </div>
+      </footer>
+
+      {drawer ? (
+        <button className="drawer-backdrop" aria-label="Close panel" type="button" onClick={() => setDrawer(null)} />
+      ) : null}
+
+      {drawer === "sample" && active ? (
+        <aside className="drawer drawer-wide" role="dialog" aria-label="Sample lead preview">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="badge badge-expanding">SAMPLE PREVIEW</p>
+              <h3 className="serif mt-3 text-2xl">
+                {active.county} County, {active.state}
+              </h3>
+              <p className="mt-2 text-sm text-[var(--muted)]">
+                {tradeLabel(active.trade)} column structure. Names, addresses, and phones below are fictional placeholders.
+              </p>
+            </div>
+            <button className="btn btn-ghost" type="button" onClick={() => setDrawer(null)}>
+              Close
+            </button>
+          </div>
+          <div className="table-wrap sample-table mt-5">
+            <table className="data sample-grid">
+              <thead>
+                <tr>
+                  {SAMPLE_COLUMNS.filter((column) => column !== "Record Status").map((column) => (
+                    <th key={column}>{column}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {sampleRows(active.trade).map((row) => (
+                  <tr key={row["Permit Number"]}>
+                    {SAMPLE_COLUMNS.filter((column) => column !== "Record Status").map((column) => (
+                      <td key={column}>{row[column]}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="sample-cards mt-5">
+            {sampleRows(active.trade).map((row) => (
+              <article key={row["Permit Number"]} className="rounded-2xl border border-[var(--line)] p-4">
+                <p className="badge badge-expanding">SAMPLE PREVIEW</p>
+                <dl className="mt-3 grid gap-2 text-sm">
+                  <div>
+                    <dt className="text-[var(--muted)]">Owner Name</dt>
+                    <dd className="font-semibold">{row["Owner Name"]}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[var(--muted)]">Street Address</dt>
+                    <dd>{row["Street Address"]}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[var(--muted)]">City/State/ZIP</dt>
+                    <dd>{row["City/State/ZIP"]}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[var(--muted)]">Verified Mobile/Landline</dt>
+                    <dd>{row["Verified Mobile/Landline"]}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[var(--muted)]">Permit Number</dt>
+                    <dd>{row["Permit Number"]}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[var(--muted)]">Permit Issue Date</dt>
+                    <dd>{row["Permit Issue Date"]}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[var(--muted)]">Equipment Age</dt>
+                    <dd>{row["Equipment Age"]}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[var(--muted)]">Trade Type</dt>
+                    <dd>{row["Trade Type"]}</dd>
+                  </div>
+                </dl>
+              </article>
+            ))}
+          </div>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <a className="btn btn-primary" href={`/api/sample-csv?trade=${active.trade}`}>
+              Download sample CSV
+            </a>
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={() => {
+                setFormError("");
+                setFormOk("");
+                setDrawer("sample-request");
+              }}
+            >
+              Request sample pack
+            </button>
+          </div>
+        </aside>
+      ) : null}
+
+      {drawer === "cart" ? (
+        <aside className="drawer" role="dialog" aria-label="County pack cart">
+          <div className="flex items-center justify-between">
+            <h3 className="serif text-2xl">County pack cart</h3>
+            <button className="btn btn-ghost" type="button" onClick={() => setDrawer(null)}>
+              Close
+            </button>
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              className={`btn ${cart.lockMode === "standard" ? "btn-primary" : "btn-ghost"}`}
+              onClick={() => cart.setLockMode("standard")}
+            >
+              Standard
+            </button>
+            <button
+              type="button"
+              className={`btn ${cart.lockMode === "exclusive" ? "btn-primary" : "btn-ghost"}`}
+              onClick={() => cart.setLockMode("exclusive")}
+            >
+              Exclusive lock
+            </button>
+          </div>
+          <div className="mt-5 grid gap-3">
+            {cart.lines.length === 0 ? (
+              <p className="text-sm text-[var(--muted)]">No county packs yet. Add a ready HVAC file from the explorer.</p>
+            ) : (
+              cart.lines.map((line) => (
+                <div key={line.countyId} className="rounded-2xl border border-[var(--line)] p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="font-semibold">{line.label}</p>
+                      <p className="mt-1 text-sm text-[var(--muted)]">
+                        {formatNumber(line.leads)} verified phones · {line.lockMode === "exclusive" ? "90-day hold" : "Standard batch"}
+                      </p>
+                    </div>
+                    <p className="font-semibold">{formatMoney(line.totalCents)}</p>
+                  </div>
+                  <button className="mt-3 text-sm text-[var(--amber)]" type="button" onClick={() => cart.removeLine(line.countyId)}>
+                    Remove
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+          <div className="mt-5 rounded-2xl border border-[var(--line)] p-4">
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--emerald)]">Live ROI estimator</p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <label className="text-sm">
+                Average job ticket
+                <input className="field mt-1" type="number" value={ticket} onChange={(event) => setTicket(Number(event.target.value))} />
+              </label>
+              <label className="text-sm">
+                Close rate %
+                <input
+                  className="field mt-1"
+                  type="number"
+                  step="0.1"
+                  value={closeRate}
+                  onChange={(event) => setCloseRate(Number(event.target.value))}
+                />
+              </label>
+            </div>
+            <p className="mt-3 text-sm text-[var(--muted)]">
+              Projected jobs: {roi.projectedJobs.toFixed(1)} · Projected revenue: {formatMoneyExact(roi.projectedRevenue)}
+            </p>
+            <p className="mt-2 font-semibold">{roi.headline}</p>
+          </div>
+          <div className="mt-5 flex items-center justify-between">
+            <span className="text-[var(--muted)]">Due at demo checkout</span>
+            <strong>{formatMoney(cart.subtotalCents)}</strong>
+          </div>
+          <Link href="/checkout" className="btn btn-primary mt-4 w-full" onClick={() => setDrawer(null)}>
+            Continue to demo checkout
+          </Link>
+        </aside>
+      ) : null}
+
+      {(drawer === "reserve" || drawer === "sample-request") && active ? (
+        <aside className="drawer" role="dialog" aria-label="County request form">
+          <div className="flex items-center justify-between">
+            <h3 className="serif text-2xl">{drawer === "reserve" ? "Reserve county inventory" : "Request sample pack"}</h3>
+            <button className="btn btn-ghost" type="button" onClick={() => setDrawer(null)}>
+              Close
+            </button>
+          </div>
+          <p className="mt-3 text-sm text-[var(--muted)]">
+            {active.county} County, {active.state} · {tradeLabel(active.trade)}
+          </p>
+          <form
+            className="mt-5 grid gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submitReserve(drawer === "reserve" ? "reserve" : "sample-request");
+            }}
+          >
+            <ContactFields contact={contact} setContact={setContact} />
+            {drawer === "reserve" ? (
+              <textarea
+                className="field min-h-24"
+                placeholder="Notes for the seller desk"
+                value={reserveNotes}
+                onChange={(event) => setReserveNotes(event.target.value)}
+              />
+            ) : null}
+            {formError ? <p className="text-sm text-[var(--amber)]">{formError}</p> : null}
+            {formOk ? <p className="text-sm text-[var(--emerald)]">{formOk}</p> : null}
+            <button className="btn btn-primary" type="submit">
+              Save request
+            </button>
+          </form>
+        </aside>
+      ) : null}
+    </div>
+  );
+}
+
+function CountyCard({
+  county,
+  onSample,
+  onReserve,
+  onExclusive,
+  onStarter,
+  onBundle,
+}: {
+  county: CountyInventory;
+  onSample: () => void;
+  onReserve: () => void;
+  onExclusive: () => void;
+  onStarter: () => void;
+  onBundle: (leads: number) => void;
+}) {
+  const phones = county.phones ?? 0;
+  const sellable = canSellPhonePack(county);
+  const starter = canSellStarter(county);
+  const readyNow = county.availability === "ready" && (county.trade !== "hvac" || sellable);
+  const [customLeads, setCustomLeads] = useState(500);
+  return (
+    <article className="panel p-5">
+      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-xl font-semibold">
+              {county.county} County, {county.state}
+            </h3>
+            <span className={`badge ${readyNow ? "badge-ready" : "badge-expanding"}`}>
+              {readyNow ? "Ready Now" : "Expanding — Reserve"}
+            </span>
+          </div>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--muted)]">{county.note}</p>
+        </div>
+        <div className="text-sm text-[var(--muted)]">{tradeLabel(county.trade)}</div>
+      </div>
+      <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat label="Total permits" value={county.permits == null ? "—" : formatNumber(county.permits)} />
+        <Stat label="Verified homeowner phones" value={county.phones == null ? "—" : formatNumber(county.phones)} />
+        <Stat
+          label="Exclusive county pack"
+          value={sellable ? formatMoneyExact(exclusivePackPrice(phones)).replace(".00", "") : "Reserve"}
+        />
+        <Stat
+          label="Per-lead starter"
+          value={starter ? `${formatMoneyExact(starterPackPrice())} / 500` : "Min. 500 phones"}
+        />
+      </dl>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button className="btn btn-ghost" type="button" onClick={onSample}>
+          Inspect sample leads
+        </button>
+        {sellable ? (
+          <button className="btn btn-primary" type="button" onClick={onExclusive}>
+            Add exclusive pack
+          </button>
+        ) : (
+          <button className="btn btn-amber" type="button" onClick={onReserve}>
+            Reserve county
+          </button>
+        )}
+        {starter ? (
+          <button className="btn btn-ghost" type="button" onClick={onStarter}>
+            Add 500-lead starter
+          </button>
+        ) : null}
+        {starter ? (
+          <label className="flex items-center gap-2 text-sm">
+            <span className="text-[var(--muted)]">Custom leads</span>
+            <input
+                  className="field field-compact"
+              type="number"
+              min={500}
+              max={phones}
+              value={customLeads}
+              onChange={(event) => setCustomLeads(Number(event.target.value))}
+              aria-label={`Custom lead count for ${county.county} County`}
+            />
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={() => {
+                const leads = Math.min(phones, Math.max(500, Math.floor(customLeads) || 500));
+                onBundle(leads);
+              }}
+            >
+              Add custom bundle
+            </button>
+          </label>
+        ) : null}
+      </div>
+    </article>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-2xl border border-[var(--line)] bg-[rgba(7,17,28,0.35)] p-3">
+      <dt className="stat-label text-xs uppercase tracking-[0.08em] text-[var(--muted)]">{label}</dt>
+      <dd className="mt-1 text-lg font-semibold">{value}</dd>
+    </div>
+  );
+}
+
+function Ticker({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <p className="text-xs uppercase tracking-[0.12em] text-[var(--muted)]">{label}</p>
+      <p className="mt-1 text-sm font-semibold">{value}</p>
+    </div>
+  );
+}
+
+function Method({ title, body }: { title: string; body: string }) {
+  return (
+    <article className="panel p-5">
+      <h3 className="text-lg font-semibold">{title}</h3>
+      <p className="mt-2 text-sm leading-6 text-[var(--muted)]">{body}</p>
+    </article>
+  );
+}
+
+export function ContactFields({
+  contact,
+  setContact,
+}: {
+  contact: typeof emptyContact;
+  setContact: (value: typeof emptyContact) => void;
+}) {
+  return (
+    <>
+      <label className="text-sm">
+        Company name
+        <input
+          className="field mt-1"
+          autoComplete="organization"
+          value={contact.companyName}
+          onChange={(event) => setContact({ ...contact, companyName: event.target.value })}
+          required
+        />
+      </label>
+      <label className="text-sm">
+        Contact name
+        <input
+          className="field mt-1"
+          autoComplete="name"
+          value={contact.contactName}
+          onChange={(event) => setContact({ ...contact, contactName: event.target.value })}
+          required
+        />
+      </label>
+      <label className="text-sm">
+        Email
+        <input
+          className="field mt-1"
+          type="email"
+          autoComplete="email"
+          value={contact.email}
+          onChange={(event) => setContact({ ...contact, email: event.target.value })}
+          required
+        />
+      </label>
+      <label className="text-sm">
+        Phone
+        <input
+          className="field mt-1"
+          autoComplete="tel"
+          value={contact.phone}
+          onChange={(event) => setContact({ ...contact, phone: event.target.value })}
+          required
+        />
+      </label>
+    </>
+  );
+}
