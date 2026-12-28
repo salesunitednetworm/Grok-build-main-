@@ -239,7 +239,9 @@ export default function CheckoutPage() {
         <aside className="panel h-fit p-5 md:p-7">
           <h2 className="text-xl font-semibold">Itemized receipt</h2>
           <p className="mt-2 text-sm text-[var(--muted)]">
-            {cart.lockMode === "exclusive" ? "Exclusive lock · 90-day territory hold" : "Standard batch"}
+            {cart.lockMode === "exclusive"
+              ? "Exclusive lock · $0.75 per phone · 90-day territory hold"
+              : "Standard leads · $0.45 per phone"}
           </p>
           <div className="mt-4 grid gap-3">
             {cart.lines.length === 0 ? (
@@ -250,7 +252,7 @@ export default function CheckoutPage() {
                   <span>
                     {line.label}
                     <span className="mt-1 block text-[var(--muted)]">
-                      {tradeLabel(line.trade)} · {formatNumber(line.leads)} phones
+                      {tradeLabel(line.trade)} · {formatNumber(line.leads)} phones × ${line.unitPrice.toFixed(2)}
                     </span>
                   </span>
                   <strong>{formatMoney(line.totalCents)}</strong>

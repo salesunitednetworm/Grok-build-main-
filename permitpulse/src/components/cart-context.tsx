@@ -11,6 +11,7 @@ type CartContextValue = {
   lockMode: LockMode;
   setLockMode: (mode: LockMode) => void;
   addLine: (countyId: string, kind: PackKind, leads: number) => string | null;
+  updateQuantity: (countyId: string, leads: number) => void;
   removeLine: (countyId: string) => void;
   clear: () => void;
   subtotalCents: number;
@@ -88,6 +89,23 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           reprice([...current.filter((line) => line.countyId !== countyId), priced], nextMode),
         );
         return null;
+      },
+      updateQuantity: (countyId, leads) => {
+        setLines((current) =>
+          current.map((line) => {
+            if (line.countyId !== countyId || line.lockMode === "exclusive") return line;
+            const county = getCounty(countyId);
+            if (!county) return line;
+            return (
+              priceCartLine(county, {
+                countyId,
+                kind: "bundle",
+                leads,
+                lockMode: "standard",
+              }) ?? line
+            );
+          }),
+        );
       },
       removeLine: (countyId) => setLines((current) => current.filter((line) => line.countyId !== countyId)),
       clear: () => setLines([]),

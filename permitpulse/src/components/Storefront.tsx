@@ -12,15 +12,18 @@ import {
   TRADES,
   countyLabel,
   filterCounties,
+  getCounty,
   tradeLabel,
   type CountyInventory,
   type StateCode,
   type TradeId,
 } from "@/lib/inventory";
 import {
+  EXCLUSIVE_PER_LEAD_DOLLARS,
+  EXCLUSIVE_VOLUME_TIERS,
+  PER_LEAD_DOLLARS,
   canSellPhonePack,
   canSellStarter,
-  estimateRoi,
   exclusivePackPrice,
   starterPackPrice,
 } from "@/lib/pricing";
@@ -39,8 +42,6 @@ export function Storefront() {
   const [drawer, setDrawer] = useState<Drawer>(null);
   const [active, setActive] = useState<CountyInventory | null>(null);
   const [notice, setNotice] = useState("");
-  const [ticket, setTicket] = useState(9500);
-  const [closeRate, setCloseRate] = useState(1.5);
   const [bundleLeads, setBundleLeads] = useState(500);
   const [contact, setContact] = useState(emptyContact);
   const [reserveNotes, setReserveNotes] = useState("");
@@ -83,12 +84,6 @@ export function Storefront() {
     if (state !== "ALL" && !stateOptions.includes(state)) setState("ALL");
   }, [state, stateOptions]);
   const tradeInfo = TRADES.find((item) => item.id === trade)!;
-  const roi = estimateRoi({
-    leads: cart.leadCount,
-    listCost: cart.subtotalCents / 100,
-    ticket,
-    closeRatePercent: closeRate,
-  });
 
   function openSample(county: CountyInventory) {
     setActive(county);
@@ -323,7 +318,7 @@ export function Storefront() {
         <section id="builder" className="shell pb-12">
           <div className="panel p-5 md:p-7">
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--emerald)]">Pack builder</p>
-            <h2 className="serif mt-2 text-3xl">Build the county pack, then check the payback.</h2>
+            <h2 className="serif mt-2 text-3xl">Build the county pack and see the price.</h2>
             <div className="mt-5 grid gap-3 md:grid-cols-2">
               <button
                 type="button"
@@ -340,10 +335,7 @@ export function Storefront() {
                 Exclusive lock · 90-day territory hold
               </button>
             </div>
-            <p className="mt-3 text-sm text-[var(--muted)]">
-              Standard batch uses $0.45 per phone, minimum 500 leads. Exclusive lock prices the full county
-              phone file from $1,500 to $5,000 and holds that territory for 90 days.
-            </p>
+            <PricingGuide />
             <div className="mt-5 flex flex-wrap items-end gap-3">
               <label className="w-full text-sm md:w-auto">
                 County file
@@ -541,46 +533,78 @@ export function Storefront() {
             {cart.lines.length === 0 ? (
               <p className="text-sm text-[var(--muted)]">No county packs yet. Add a ready county file from the explorer.</p>
             ) : (
-              cart.lines.map((line) => (
-                <div key={line.countyId} className="rounded-2xl border border-[var(--line)] p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="font-semibold">{line.label}</p>
-                      <p className="mt-1 text-sm text-[var(--muted)]">
-                        {tradeLabel(line.trade)} · {formatNumber(line.leads)} phones · {line.lockMode === "exclusive" ? "90-day hold" : "Standard batch"}
-                      </p>
+              cart.lines.map((line) => {
+                const county = getCounty(line.countyId);
+                const phones = county?.phones ?? line.leads;
+                const quantitySteps = [500, 1000, 2500].filter((step) => step < phones);
+                return (
+                  <div key={line.countyId} className="rounded-2xl border border-[var(--line)] p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="font-semibold">{line.countyLabel}</p>
+                        <p className="mt-1 text-sm text-[var(--muted)]">
+                          {tradeLabel(line.trade)} · {line.lockMode === "exclusive" ? "Exclusive lock · 90-day hold" : "Standard leads"}
+                        </p>
+                      </div>
+                      <p className="font-semibold">{formatMoney(line.totalCents)}</p>
                     </div>
-                    <p className="font-semibold">{formatMoney(line.totalCents)}</p>
+                    {line.lockMode === "standard" ? (
+                      <div className="mt-3 grid gap-2">
+                        <p className="text-sm text-[var(--muted)]">
+                          {formatNumber(line.leads)} phones × ${PER_LEAD_DOLLARS.toFixed(2)} = {formatMoney(line.totalCents)}
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          {quantitySteps.map((step) => (
+                            <button
+                              key={step}
+                              className={`btn ${line.leads === step ? "btn-primary" : "btn-ghost"}`}
+                              type="button"
+                              onClick={() => cart.updateQuantity(line.countyId, step)}
+                            >
+                              {formatNumber(step)}
+                            </button>
+                          ))}
+                          <button
+                            className={`btn ${line.leads === phones ? "btn-primary" : "btn-ghost"}`}
+                            type="button"
+                            onClick={() => cart.updateQuantity(line.countyId, phones)}
+                          >
+                            All {formatNumber(phones)}
+                          </button>
+                        </div>
+                        <label className="text-sm">
+                          Quantity
+                          <input
+                            className="field mt-1"
+                            type="number"
+                            min={500}
+                            max={phones}
+                            value={line.leads}
+                            onChange={(event) => cart.updateQuantity(line.countyId, Number(event.target.value))}
+                            aria-label={`Quantity for ${line.countyLabel}`}
+                          />
+                        </label>
+                      </div>
+                    ) : (
+                      <p className="mt-3 text-sm text-[var(--muted)]">
+                        {formatNumber(line.leads)} phones × ${EXCLUSIVE_PER_LEAD_DOLLARS.toFixed(2)} = {formatMoney(line.totalCents)}
+                      </p>
+                    )}
+                    <button
+                      className="mt-3 inline-flex items-center justify-center rounded-xl px-3 text-[var(--amber)]"
+                      style={{ minWidth: 44, minHeight: 36 }}
+                      type="button"
+                      onClick={() => cart.removeLine(line.countyId)}
+                    >
+                      Remove
+                    </button>
                   </div>
-                  <button className="mt-3 text-sm text-[var(--amber)]" type="button" onClick={() => cart.removeLine(line.countyId)}>
-                    Remove
-                  </button>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
-          <div className="mt-5 rounded-2xl border border-[var(--line)] p-4">
-            <p className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--emerald)]">Live ROI estimator</p>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <label className="text-sm">
-                Average job ticket
-                <input className="field mt-1" type="number" value={ticket} onChange={(event) => setTicket(Number(event.target.value))} />
-              </label>
-              <label className="text-sm">
-                Close rate %
-                <input
-                  className="field mt-1"
-                  type="number"
-                  step="0.1"
-                  value={closeRate}
-                  onChange={(event) => setCloseRate(Number(event.target.value))}
-                />
-              </label>
-            </div>
-            <p className="mt-3 text-sm text-[var(--muted)]">
-              Projected jobs: {roi.projectedJobs.toFixed(1)} · Projected revenue: {formatMoneyExact(roi.projectedRevenue)}
-            </p>
-            <p className="mt-2 font-semibold">{roi.headline}</p>
+          <div className="mt-5">
+            <PricingGuide compact />
           </div>
           <div className="mt-5 flex items-center justify-between">
             <span className="text-[var(--muted)]">Reservation Total</span>
@@ -614,7 +638,7 @@ export function Storefront() {
             {drawer === "reserve" ? (
               <textarea
                 className="field min-h-24"
-                placeholder="Notes for the seller desk"
+                placeholder="Delivery notes"
                 value={reserveNotes}
                 onChange={(event) => setReserveNotes(event.target.value)}
               />
@@ -678,10 +702,10 @@ function CountyCard({
         />
         <Stat
           label="Exclusive county pack"
-          value={sellable ? formatMoneyExact(exclusivePackPrice(phones)).replace(".00", "") : "Reserve"}
+          value={sellable ? formatMoney(Math.round(exclusivePackPrice(phones) * 100)) : "Reserve"}
         />
         <Stat
-          label="Per-lead starter"
+          label="Standard leads"
           value={starter ? `${formatMoneyExact(starterPackPrice())} / 500` : "Min. 500 phones"}
         />
       </dl>
@@ -731,6 +755,36 @@ function CountyCard({
         ) : null}
       </div>
     </article>
+  );
+}
+
+function PricingGuide({ compact = false }: { compact?: boolean }) {
+  return (
+    <div className={compact ? "rounded-2xl border border-[var(--line)] p-4" : "mt-3"}>
+      <p className="text-sm leading-6 text-[var(--muted)]">
+        Standard leads are ${PER_LEAD_DOLLARS.toFixed(2)} per phone, minimum 500 phones ({formatMoneyExact(starterPackPrice())}).
+        Exclusive county lock is ${EXCLUSIVE_PER_LEAD_DOLLARS.toFixed(2)} per phone for the full county file and holds
+        that territory for 90 days.
+      </p>
+      <div className="mt-3 overflow-hidden rounded-2xl border border-[var(--line)]">
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr className="border-b border-[var(--line)] text-[var(--muted)]">
+              <th className="px-3 py-2 font-semibold">Exclusive volume</th>
+              <th className="px-3 py-2 font-semibold">Rate</th>
+            </tr>
+          </thead>
+          <tbody>
+            {EXCLUSIVE_VOLUME_TIERS.map((tier) => (
+              <tr key={tier.label} className="border-b border-[var(--line)] last:border-b-0">
+                <td className="px-3 py-2">{tier.label}</td>
+                <td className="px-3 py-2">${EXCLUSIVE_PER_LEAD_DOLLARS.toFixed(2)}/phone</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
 

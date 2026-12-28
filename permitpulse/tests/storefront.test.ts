@@ -4,9 +4,9 @@ import {
   canSellPhonePack,
   canSellStarter,
   checkoutBatchOffer,
-  estimateRoi,
   exclusivePackPrice,
   priceCartLine,
+  standardLeadPrice,
   starterPackPrice,
 } from "../src/lib/pricing";
 import { SAMPLE_COLUMNS, sampleCsv, sampleRows } from "../src/lib/sample";
@@ -77,18 +77,19 @@ describe("10-state solar inventory", () => {
 });
 
 describe("pricing", () => {
-  it("scales exclusive packs between 1500 and 5000", () => {
-    expect(exclusivePackPrice(181)).toBe(1600);
+  it("prices exclusive county locks at 75 cents per phone with no cap", () => {
+    expect(exclusivePackPrice(181)).toBe(135.75);
     const rutherford = COUNTIES.find((county) => county.id === "hvac-nc-rutherford");
     expect(rutherford && canSellStarter(rutherford)).toBe(false);
     expect(rutherford && canSellPhonePack(rutherford)).toBe(false);
-    expect(exclusivePackPrice(8040)).toBe(5000);
-    expect(exclusivePackPrice(7140)).toBeGreaterThan(4000);
-    expect(exclusivePackPrice(7140)).toBeLessThanOrEqual(5000);
+    expect(exclusivePackPrice(8040)).toBe(6030);
+    expect(exclusivePackPrice(7140)).toBe(5355);
   });
 
-  it("prices a 500-lead starter at 45 cents", () => {
+  it("prices standard leads at 45 cents per phone", () => {
     expect(starterPackPrice()).toBe(225);
+    expect(standardLeadPrice(1000)).toBe(450);
+    expect(standardLeadPrice(8040)).toBe(3618);
   });
 
   it("offers a checkout starter batch when the county has 500 phones", () => {
@@ -127,7 +128,9 @@ describe("pricing", () => {
     });
     expect(standard?.totalDollars).toBe(225);
     expect(locked?.kind).toBe("exclusive");
-    expect(locked?.totalDollars).toBe(5000);
+    expect(locked?.leads).toBe(8040);
+    expect(locked?.unitPrice).toBe(0.75);
+    expect(locked?.totalDollars).toBe(6030);
     const restored = priceCartLine(henderson!, {
       countyId: henderson!.id,
       kind: locked!.requestedKind,
@@ -136,6 +139,14 @@ describe("pricing", () => {
     });
     expect(restored?.kind).toBe("starter");
     expect(restored?.totalDollars).toBe(225);
+    const custom = priceCartLine(henderson!, {
+      countyId: henderson!.id,
+      kind: "bundle",
+      leads: 1000,
+      lockMode: "standard",
+    });
+    expect(custom?.leads).toBe(1000);
+    expect(custom?.totalDollars).toBe(450);
     const exclusiveThenStandard = priceCartLine(henderson!, {
       countyId: henderson!.id,
       kind: "exclusive",
@@ -147,13 +158,7 @@ describe("pricing", () => {
   });
 });
 
-describe("ROI and sample file", () => {
-  it("shows that one HVAC ticket can pay for a starter pack", () => {
-    const roi = estimateRoi({ leads: 500, listCost: 225, ticket: 9500, closeRatePercent: 1.5 });
-    expect(roi.headline).toContain("1 closed job pays for this list");
-    expect(roi.projectedRevenue).toBe(71250);
-  });
-
+describe("sample file", () => {
   it("marks every sample row and uses 555 numbers", () => {
     const csv = sampleCsv("hvac");
     expect(csv).toContain("SAMPLE PREVIEW");

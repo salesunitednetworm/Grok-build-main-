@@ -25,8 +25,8 @@ export default async function ConfirmationPage({ params }: { params: Promise<{ o
       <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--emerald)]">Order confirmation</p>
       <h1 className="serif mt-2 text-4xl">Reservation received.</h1>
       <p className="mt-3 text-[var(--muted)]">
-        Your county batch reservation is locked in—HELP Technologies LLC will send your invoice and delivery confirmation.
-        Order {order.order_number} is on the seller desk. Download the sample CSV now to confirm the CRM columns. Live
+        Your county batch reservation is locked in. HELP Technologies LLC will send your invoice and delivery confirmation.
+        Order {order.order_number} is saved. Download the sample CSV now to confirm the CRM columns. Live
         homeowner records are delivered only after the order is fulfilled.
       </p>
       <section className="panel mt-8 p-5 md:p-7">
@@ -62,7 +62,10 @@ export default async function ConfirmationPage({ params }: { params: Promise<{ o
             <div key={item.countyId} className="flex justify-between gap-3 border-b border-[var(--line)] pb-3">
               <span>
                 {item.label}
-                <span className="muted mt-1 block text-sm">{formatNumber(item.leads)} phones</span>
+                <span className="muted mt-1 block text-sm">
+                  {formatNumber(item.leads)} phones
+                  {item.unitPrice ? ` × $${item.unitPrice.toFixed(2)}` : ""}
+                </span>
               </span>
               <strong>{formatMoney(item.totalCents)}</strong>
             </div>

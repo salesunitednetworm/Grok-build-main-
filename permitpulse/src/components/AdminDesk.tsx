@@ -105,7 +105,7 @@ export function AdminDesk({
           </p>
           {demoEnabled ? (
             <button className="btn btn-primary mt-5" type="button" onClick={() => void unlock(true)}>
-              Open demo seller desk
+              Open seller desk
             </button>
           ) : null}
           {keyRequired ? (
